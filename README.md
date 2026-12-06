@@ -76,6 +76,70 @@ Para ejecutar la aplicación, usa el siguiente comando:
 mvn exec:java
 ```
 
+### Ejecutable con doble clic
+
+`mvn clean package` genera `target/OrderManagement-<versión>.jar`, un *fat jar* (incluye Jackson y Logback)
+con `Main-Class` en el `MANIFEST.MF` gracias a `maven-shade-plugin`. En Windows, con Java 17+ instalado,
+basta con hacer doble clic sobre él (o `java -jar OrderManagement-2.0.0.jar`). Es el fichero que se
+adjunta a cada release de GitHub.
+
+### Publicar una release
+
+El workflow `.github/workflows/release.yml` compila, pasa los tests y crea la release con el `.jar`
+adjunto automáticamente al subir un tag que empiece por `v`:
+
+```bash
+git tag v2.0.0
+git push origin v2.0.0
+```
+
+## Icono de la aplicación
+
+El icono está en `src/main/resources/app.png`. `OrderView` lo carga desde el classpath
+(`getResourceAsStream`, por lo que también funciona dentro del `.jar`) y lo aplica con
+`setIconImage(...)` a la ventana y a la barra de tareas.
+
+## Tipo de cambio EUR/USD
+
+La información del pedido muestra los totales (bruto y con descuento) en **euros y dólares**. El tipo
+EUR/USD cambia continuamente, así que **no se guarda en una constante**: se consulta a un servicio
+externo en el momento de visualizar el pedido.
+
+**Servicio elegido: [Frankfurter](https://frankfurter.dev)** (`https://api.frankfurter.dev/v2/rate/EUR/USD`)
+
+| Criterio | Motivo |
+|---|---|
+| Fuente | Tipos de referencia oficiales del Banco Central Europeo (BCE) |
+| Coste / registro | Gratuito y **sin API key** → no hay secretos que subir al repositorio |
+| Formato | REST + JSON, se parsea con Jackson (ya era dependencia del proyecto) |
+| Respaldo | Si `/v2` falla se usa `/v1/latest?base=EUR&symbols=USD` (deprecado pero mantenido) |
+
+Respuesta de ejemplo:
+
+```json
+{"date":"2026-12-04","base":"EUR","quote":"USD","rate":1.0842}
+```
+
+**Implementación** (paquete `com.uem.service`):
+
+```
+OrderController ──(SwingWorker, fuera del EDT)──> ExchangeRateService ──HTTP GET──> api.frankfurter.dev
+       │                                                │ caché 30 min
+       └──── OrderView.displayOrder(order, ExchangeRate) <┘
+```
+
+- `ExchangeRateService`: usa `java.net.http.HttpClient` (JDK 11+, sin dependencias nuevas) con timeouts
+  de 5 s. Guarda el tipo en memoria 30 minutos, porque el BCE solo lo publica una vez por día laborable;
+  así no se llama a la API en cada búsqueda. Si la API no responde y hay un valor anterior, se reutiliza.
+- `ExchangeRate`: `record` con el tipo, la fecha de publicación y la URL de origen; `toUsd(eur)` hace la conversión.
+- `OrderController`: hace la llamada en un `SwingWorker` para que la ventana no se congele mientras espera la red.
+- `OrderView`: muestra los totales en EUR y USD y la línea `1 EUR = x USD (ECB, fecha)`. **Sin conexión**
+  muestra solo euros y el aviso `USD not available`.
+- Tests: `ExchangeRateServiceTest` levanta un servidor HTTP local para probar el parseo, el endpoint de
+  respaldo y la caducidad de la caché sin depender de Internet.
+
+Los importes de `orders.json` se consideran en euros.
+
 ## Contribución
 
 Si deseas contribuir a este proyecto, por favor sigue estos pasos:
@@ -89,5 +153,3 @@ Si deseas contribuir a este proyecto, por favor sigue estos pasos:
 
 Este proyecto está bajo la Licencia MIT - consulta el archivo LICENSE para más detalles.
 
-## Token
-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
