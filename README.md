@@ -140,6 +140,66 @@ OrderController ──(SwingWorker, fuera del EDT)──> ExchangeRateService �
 
 Los importes de `orders.json` se consideran en euros.
 
+## Gestión de pedidos (listar, crear, borrar, editar)
+
+```
++-----------+-----------------------------------------------+
+| Orders(5) | Order ID: [____] [Search]         [New order] |
+|  O001     +-----------------------------------------------+
+|  O002     |  detalle del pedido (EUR / USD)               |
+|  ...      |                                               |
+|           |                   [Edit order] [Delete order] |
++-----------+-----------------------------------------------+
+```
+
+| Caso de uso | Cómo se usa | Implementación |
+|---|---|---|
+| **Listar ids** | La primera pantalla muestra a la izquierda todos los ids. Un clic en un id muestra su detalle (equivale a buscarlo). La búsqueda por texto sigue funcionando. | `OrderView` (`JList`) + `OrderController.selectOrder` |
+| **Crear pedido** | *New order* abre un formulario con el id (se sugiere el siguiente, p. ej. `O006`) y una tabla de artículos (*Add/Remove article*). | `OrderFormDialog.showCreate` → `OrderRepository.add` |
+| **Borrar pedido** | Con un pedido en el detalle, *Delete order* pide confirmación y lo elimina. | `OrderRepository.delete` |
+| **Editar pedido** *(opcional)* | *Edit order* abre el mismo formulario en modo edición: solo son editables **cantidad** y **descuento**. | `OrderFormDialog.showEdit` → `OrderRepository.updateArticles` |
+
+### Persistencia: `OrderRepository`
+
+`orders.json` es la base de datos del sistema. `OrderRepository` lo carga en memoria al arrancar y,
+en cada alta, baja o edición, actualiza la lista en memoria y **sobrescribe el fichero completo**, de
+modo que al volver a ejecutar la aplicación los cambios siguen ahí.
+
+- **Escritura segura:** se escribe un temporal en la misma carpeta y se renombra sobre `orders.json`
+  (un corte a mitad no deja el JSON corrupto).
+- **Coherencia memoria ↔ fichero:** si el guardado falla, el cambio en memoria se deshace y se muestra
+  el error; el formulario queda abierto para reintentar.
+- **Formato:** se mantiene el del fichero original (`unitPrice`, sin totales calculados), gracias a
+  `@JsonProperty("unitPrice")` en `Article` y `@JsonIgnore` en los importes calculados.
+- **Fichero dañado:** si `orders.json` no es JSON válido la app muestra el error y no arranca, para no
+  sobrescribirlo con una lista vacía.
+
+**¿Qué fichero se usa?** No se puede escribir dentro del classpath (en el `.jar` es de solo lectura y
+`target/classes` se regenera al compilar), así que `OrderRepository.resolveDefaultFile()` elige:
+
+1. `-Dorders.file=<ruta>` si se indica.
+2. `src/main/resources/orders.json` si existe → al ejecutar desde el IDE o con `mvn exec:java` en la raíz del proyecto.
+3. `orders.json` en el directorio de trabajo (junto al `.jar`). Si no existe se crea con los pedidos de ejemplo.
+
+### Reglas de validación (`OrderValidator`)
+
+| Campo | Regla |
+|---|---|
+| Id | Obligatorio, sin espacios, máx. 20 caracteres y **único** (sin distinguir mayúsculas: `o001` choca con `O001`) |
+| Artículos | Al menos uno |
+| Nombre | Obligatorio |
+| Cantidad | Entero ≥ 1 |
+| Precio unitario | ≥ 0 |
+| Descuento | Entre 0 y 100 |
+
+Los errores se muestran en el formulario sin cerrarlo, para poder corregirlos.
+
+### Tests
+
+`OrderRepositoryTest` trabaja sobre una copia en un directorio temporal (`@TempDir`) y simula reiniciar la
+aplicación reabriendo el fichero: comprueba que lo creado, borrado y editado persiste, que se rechazan ids
+duplicados y valores inválidos sin tocar el fichero, y que un fallo de escritura deshace el cambio en memoria.
+
 ## Contribución
 
 Si deseas contribuir a este proyecto, por favor sigue estos pasos:

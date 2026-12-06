@@ -1,19 +1,25 @@
 package com.uem.model;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.uem.Calculator;
 
 /**
  * POJO que representa un artículo dentro de un pedido.
  * El descuento se expresa como porcentaje (0 - 100).
  */
+@JsonPropertyOrder({"name", "quantity", "unitPrice", "discount"})
 public class Article {
 
     private static final Calculator CALCULATOR = new Calculator();
 
     private String name;
     private int quantity;
-    @JsonAlias("unitPrice") // el JSON usa "unitPrice"
+    // Se lee y se escribe como "unitPrice" (formato de orders.json); "price" se acepta al leer
+    @JsonProperty("unitPrice")
+    @JsonAlias("price")
     private double price;
     private double discount;
 
@@ -28,12 +34,14 @@ public class Article {
         this.discount = discount;
     }
 
-    /** Importe bruto: unidades * precio unitario. */
+    /** Importe bruto: unidades * precio unitario. Calculado: no se guarda en el JSON. */
+    @JsonIgnore
     public double getGrossAmount() {
         return CALCULATOR.multiply((double) quantity, price);
     }
 
-    /** Importe tras aplicar el porcentaje de descuento al importe bruto. */
+    /** Importe tras aplicar el porcentaje de descuento al importe bruto. Calculado: no se guarda en el JSON. */
+    @JsonIgnore
     public double getDiscountedAmount() {
         return CALCULATOR.discount(getGrossAmount(), discount);
     }

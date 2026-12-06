@@ -1,5 +1,7 @@
 package com.uem.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.uem.Calculator;
 
 import java.util.ArrayList;
@@ -8,6 +10,7 @@ import java.util.List;
 /**
  * POJO que representa un pedido compuesto por una lista de artículos.
  */
+@JsonPropertyOrder({"id", "articles"})
 public class Order {
 
     private static final Calculator CALCULATOR = new Calculator();
@@ -27,12 +30,14 @@ public class Order {
     }
 
     /** Suma de los importes brutos (sin descuento) de todos los artículos. */
+    @JsonIgnore // calculado: no se guarda en el JSON
     public double getGrossTotal() {
         return CALCULATOR.calculateTotal(
                 articles.stream().map(Article::getGrossAmount).toList());
     }
 
     /** Suma de los importes con descuento aplicado de todos los artículos. */
+    @JsonIgnore // calculado: no se guarda en el JSON
     public double getDiscountedTotal() {
         return CALCULATOR.calculateTotal(
                 articles.stream().map(Article::getDiscountedAmount).toList());
