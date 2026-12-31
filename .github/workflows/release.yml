@@ -1,0 +1,44 @@
+# Genera una release de GitHub con el .jar ejecutable al subir un tag "v*" (p. ej. v2.0.0).
+#   git tag v2.0.0 && git push origin v2.0.0
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write   # necesario para crear la release y subir el .jar
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      # Ejecuta los tests y genera target/OrderManagement-<version>.jar (fat jar, doble clic)
+      - name: Build with Maven
+        run: mvn -B clean package
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Order Management ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            ## Novedades
+            - Icono propio de la aplicación.
+            - Totales del pedido en **EUR y USD** con el tipo de cambio EUR/USD en tiempo real
+              (servicio Frankfurter / BCE). Ver README → "Tipo de cambio EUR/USD".
+
+            ## Cómo ejecutar
+            Descarga `OrderManagement-*.jar` y haz doble clic (requiere Java 17 o superior).
+            También: `java -jar OrderManagement-2.0.0.jar`.
+          files: target/OrderManagement-*.jar
